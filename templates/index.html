@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sentinel Scan Console</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+    <div class="shell"></div>
+    <main class="container">
+        <section class="hero">
+            <div class="eyebrow">AUTHORIZED LAB SCANNING INTERFACE</div>
+            <h1>Sentinel Scan Console</h1>
+            <p class="subtext">
+                AI assisted interface for light TCP scanning on the approved lab target only.
+                This tool is intentionally restricted for classroom use.
+            </p>
+        </section>
+
+        <section class="panel top-grid">
+            <div>
+                <div class="label">Approved target</div>
+                <div id="target" class="mono big">{{ approved_target }}</div>
+            </div>
+            <div>
+                <div class="label">Scan profile</div>
+                <div class="mono">Light TCP scan with service detection on top ports</div>
+            </div>
+            <div class="actions">
+                <button id="scanBtn">Run Safe Scan</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="section-title">Assistant Summary</div>
+            <p id="summary" class="summary">Press the scan button to analyze the approved lab host.</p>
+        </section>
+
+        <section class="panel">
+            <div class="section-title">Open Ports and Services</div>
+            <div id="status" class="status idle">Idle</div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Port</th>
+                            <th>Protocol</th>
+                            <th>Service</th>
+                            <th>Version</th>
+                            <th>Analyst Note</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultsBody">
+                        <tr>
+                            <td colspan="5" class="empty">No scan results yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel footnote">
+            <div class="section-title">Usage Notice</div>
+            <p>
+                This project is limited to the instructor approved lab target. Do not modify it for public or unauthorized systems.
+            </p>
+            <p class="mono small" id="commandLine">Command will appear here after a scan.</p>
+        </section>
+    </main>
+
+    <script>
+        const scanBtn = document.getElementById('scanBtn');
+        const statusEl = document.getElementById('status');
+        const summaryEl = document.getElementById('summary');
+        const resultsBody = document.getElementById('resultsBody');
+        const commandLineEl = document.getElementById('commandLine');
+
+        function setStatus(text, cls) {
+            statusEl.textContent = text;
+            statusEl.className = `status ${cls}`;
+        }
+
+        function renderRows(rows) {
+            if (!rows.length) {
+                resultsBody.innerHTML = '<tr><td colspan="5" class="empty">No open ports found in the selected scan scope.</td></tr>';
+                return;
+            }
+
+            resultsBody.innerHTML = rows.map(row => `
+                <tr>
+                    <td>${row.port}</td>
+                    <td>${row.protocol}</td>
+                    <td>${row.service}</td>
+                    <td>${row.version}</td>
+                    <td>${row.note}</td>
+                </tr>
+            `).join('');
+        }
+
+        scanBtn.addEventListener('click', async () => {
+            setStatus('Scanning...', 'running');
+            summaryEl.textContent = 'Running a light TCP scan against the approved lab target.';
+            resultsBody.innerHTML = '<tr><td colspan="5" class="empty">Scan in progress...</td></tr>';
+            commandLineEl.textContent = 'Preparing nmap command...';
+            scanBtn.disabled = true;
+
+            try {
+                const response = await fetch('/scan', { method: 'POST' });
+                const data = await response.json();
+
+                if (!response.ok || !data.ok) {
+                    throw new Error(data.error || 'Scan failed.');
+                }
+
+                setStatus('Completed', 'done');
+                summaryEl.textContent = data.summary;
+                commandLineEl.textContent = data.command;
+                renderRows(data.ports || []);
+            } catch (error) {
+                setStatus('Error', 'error');
+                summaryEl.textContent = error.message;
+                resultsBody.innerHTML = '<tr><td colspan="5" class="empty">No results due to an error.</td></tr>';
+                commandLineEl.textContent = 'Scan command unavailable.';
+            } finally {
+                scanBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
